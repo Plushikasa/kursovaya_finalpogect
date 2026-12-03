@@ -2,68 +2,95 @@ const express = require('express');
 const { PrismaClient } = require('@prisma/client');
 const { PrismaPg } = require('@prisma/adapter-pg');
 const { protect, adminOnly } = require('../middleware/authMiddleware');
-
 const router = express.Router();
+
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
 
-// 1. СОЗДАТЬ ЗАЯВКУ (Доступно любому авторизованному пользователю)
 router.post('/', protect, async (req, res) => {
   const { title, description } = req.body;
+  if (!title || !description) return res.status(400).json({ message: 'Заполните все поля' });
+
   try {
     const ticket = await prisma.ticket.create({
-      data: {
-        title,
-        description,
-        userId: req.user.userId
-      }
+      data: { title, description, userId: req.user.userId }
     });
     res.status(201).json(ticket);
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(500).json({ message: 'Ошибка при создании' });
   }
 });
 
-// 2. ПОЛУЧИТЬ ВСЕ ЗАЯВКИ (Админ видит все, юзер - только свои)
 router.get('/', protect, async (req, res) => {
   try {
     let tickets;
     if (req.user.role === 'ADMIN') {
-      // Админ видит все заявки
-      tickets = await prisma.ticket.findMany({ include: { user: { select: { email: true } } } });
+      tickets = await prisma.ticket.findMany({ 
+        include: { user: { select: { fullName: true } } },
+        orderBy: { createdAt: 'desc' } 
+      });
     } else {
-      // Юзер видит только свои
-      tickets = await prisma.ticket.findMany({ where: { userId: req.user.userId } });
+      tickets = await prisma.ticket.findMany({ 
+        where: { userId: req.user.userId },
+        orderBy: { createdAt: 'desc' }
+      });
     }
     res.json(tickets);
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(500).json({ message: 'Ошибка при загрузке' });
   }
 });
 
-// 3. ИЗМЕНИТЬ СТАТУС (Только для админа)
+router.put('/:id', protect, async (req, res) => {
+  const { id } = req.params;
+  const { title, description } = req.body;
+  if (!title || !description) return res.status(400).json({ message: 'Заполните все поля' });
+
+  try {
+    const ticket = await prisma.ticket.findUnique({ where: { id: parseInt(id) } });
+    if (!ticket) return res.status(404).json({ message: 'Заявка не найдена' });
+    
+    if (ticket.userId !== req.user.userId) return res.status(403).json({ message: 'Вы не можете редактировать чужую заявку' });
+    if (ticket.status !== 'NEW') return res.status(400).json({ message: 'Редактировать можно только новые заявки' });
+
+    const updated = await prisma.ticket.update({
+      where: { id: parseInt(id) },
+      data: { title, description }
+    });
+    res.json(updated);
+  } catch (error) {
+    res.status(500).json({ message: 'Ошибка при обновлении' });
+  }
+});
+
 router.patch('/:id/status', protect, adminOnly, async (req, res) => {
   const { id } = req.params;
   const { status } = req.body;
+  const validStatuses = ['NEW', 'IN_PROGRESS', 'CLOSED'];
+  
+  if (!validStatuses.includes(status)) return res.status(400).json({ message: 'Неверный статус' });
+
   try {
-    const updatedTicket = await prisma.ticket.update({
-      where: { id: parseInt(id) },
-      data: { status }
-    });
-    res.json(updatedTicket);
+    const ticket = await prisma.ticket.findUnique({ where: { id: parseInt(id) } });
+    if (!ticket) return res.status(404).json({ message: 'Заявка не найдена' });
+
+    const updated = await prisma.ticket.update({ where: { id: parseInt(id) }, data: { status } });
+    res.json(updated);
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(500).json({ message: 'Ошибка при смене статуса' });
   }
 });
 
-// 4. УДАЛИТЬ ЗАЯВКУ (Только для админа)
 router.delete('/:id', protect, adminOnly, async (req, res) => {
   const { id } = req.params;
   try {
+    const ticket = await prisma.ticket.findUnique({ where: { id: parseInt(id) } });
+    if (!ticket) return res.status(404).json({ message: 'Заявка не найдена' });
+
     await prisma.ticket.delete({ where: { id: parseInt(id) } });
-    res.json({ message: 'Ticket deleted' });
+    res.json({ message: 'Удалено' });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(500).json({ message: 'Ошибка при удалении' });
   }
 });
 

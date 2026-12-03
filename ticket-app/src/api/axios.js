@@ -4,12 +4,9 @@ const api = axios.create({
   baseURL: 'http://localhost:5000/api',
 });
 
-// Автоматически добавляем токен в заголовки, если он есть
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
+  if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 

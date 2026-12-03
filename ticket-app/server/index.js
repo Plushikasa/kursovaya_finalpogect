@@ -11,19 +11,13 @@ const prisma = new PrismaClient({ adapter });
 app.use(cors());
 app.use(express.json());
 
-// Подключаем роуты
 const authRoutes = require('./routes/auth');
-const ticketRoutes = require('./routes/tickets'); // <-- ДОБАВИЛИ ЭТУ СТРОКУ
+const ticketRoutes = require('./routes/tickets');
 
 app.use('/api/auth', authRoutes);
-app.use('/api/tickets', ticketRoutes); // <-- И ЭТУ СТРОКУ
+app.use('/api/tickets', ticketRoutes);
 
-
-app.get('/', (req, res) => {
-  res.send('API is running...');
-});
+app.get('/', (req, res) => res.send('API работает'));
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+app.listen(PORT, () => console.log(`Сервер запущен на порту ${PORT}`));

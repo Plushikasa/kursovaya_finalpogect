@@ -2,6 +2,12 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api/axios';
 
+const statusTranslations = {
+  'NEW': 'Новая',
+  'IN_PROGRESS': 'В работе',
+  'CLOSED': 'Закрыта'
+};
+
 export default function Dashboard() {
   const navigate = useNavigate();
   const user = JSON.parse(localStorage.getItem('user'));
@@ -10,6 +16,9 @@ export default function Dashboard() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [error, setError] = useState('');
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [editingTicket, setEditingTicket] = useState(null);
 
   useEffect(() => {
     if (!localStorage.getItem('token')) {
@@ -20,23 +29,46 @@ export default function Dashboard() {
   }, [navigate]);
 
   const fetchTickets = async () => {
+    setIsLoading(true);
+    setLoadError(false);
     try {
       const res = await api.get('/tickets');
       setTickets(res.data);
     } catch (err) {
-      setError('Ошибка загрузки заявок');
+      setLoadError(true);
+    } finally {
+      setIsLoading(false);
     }
   };
 
   const handleCreate = async (e) => {
     e.preventDefault();
+    if (!title.trim() || !description.trim()) {
+      setError('Заполните тему и описание');
+      return;
+    }
     try {
       await api.post('/tickets', { title, description });
       setTitle('');
       setDescription('');
+      setError('');
       fetchTickets();
     } catch (err) {
-      setError('Ошибка создания заявки');
+      setError('Ошибка при создании заявки');
+    }
+  };
+
+  const handleUpdateTicket = async (e) => {
+    e.preventDefault();
+    try {
+      await api.put(`/tickets/${editingTicket.id}`, { 
+        title: editingTicket.title, 
+        description: editingTicket.description 
+      });
+      setEditingTicket(null);
+      fetchTickets();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Ошибка обновления');
     }
   };
 
@@ -45,12 +77,12 @@ export default function Dashboard() {
       await api.patch(`/tickets/${id}/status`, { status: newStatus });
       fetchTickets();
     } catch (err) {
-      alert('Ошибка обновления статуса');
+      alert('Ошибка смены статуса');
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm('Удалить заявку?')) return;
+  const handleDelete = async (id, title) => {
+    if (!window.confirm(`Удалить заявку "${title}"?`)) return;
     try {
       await api.delete(`/tickets/${id}`);
       fetchTickets();
@@ -66,85 +98,88 @@ export default function Dashboard() {
   };
 
   return (
-    <div style={{ maxWidth: '800px', margin: '20px auto', fontFamily: 'sans-serif' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #ccc', paddingBottom: '10px' }}>
+    <div className="dashboard-container">
+      <div className="header">
         <div>
-          <h2>Заявки</h2>
-          <p style={{ margin: 0, fontSize: '14px', color: 'gray' }}>
-            Вы вошли как: <b>{user?.email}</b> ({user?.role})
-          </p>
+          <h2>Здравствуйте, {user?.fullName}!</h2>
         </div>
-        <button onClick={handleLogout} style={{ padding: '8px 16px', cursor: 'pointer' }}>Выйти</button>
+        <button onClick={handleLogout} className="btn btn-sm btn-danger">Выйти</button>
       </div>
 
-      {error && <p style={{ color: 'red' }}>{error}</p>}
-
-      <div style={{ margin: '20px 0', padding: '15px', backgroundColor: '#f4f4f9', borderRadius: '8px' }}>
-        <h3>Создать новую заявку</h3>
-        <form onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          <input 
-            type="text" 
-            placeholder="Тема (например: Сломался принтер)" 
-            value={title} 
-            onChange={(e) => setTitle(e.target.value)} 
-            required 
-            style={{ padding: '8px' }}
-          />
-          <textarea 
-            placeholder="Описание проблемы" 
-            value={description} 
-            onChange={(e) => setDescription(e.target.value)} 
-            required 
-            rows="3"
-            style={{ padding: '8px' }}
-          />
-          <button type="submit" style={{ padding: '10px', backgroundColor: '#007bff', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>
-            Отправить заявку
-          </button>
+      <div style={{ background: 'white', padding: '20px', borderRadius: '12px', marginBottom: '20px', boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}>
+        <h3 style={{ marginBottom: '15px' }}>Создать новую заявку</h3>
+        <form onSubmit={handleCreate}>
+          <div className="form-group">
+            <input type="text" className="form-control" placeholder="Тема заявки" value={title} onChange={(e) => setTitle(e.target.value)} required />
+          </div>
+          <div className="form-group">
+            <textarea className="form-control" placeholder="Описание проблемы" value={description} onChange={(e) => setDescription(e.target.value)} rows="3" required />
+          </div>
+          {error && <div className="field-error" style={{ marginBottom: '10px' }}>{error}</div>}
+          <button type="submit" className="btn btn-sm">Отправить заявку</button>
         </form>
       </div>
 
       <h3>Список заявок</h3>
-      {tickets.length === 0 ? <p>Заявок пока нет.</p> : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          {tickets.map((ticket) => (
-            <div key={ticket.id} style={{ border: '1px solid #ccc', padding: '15px', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <h4 style={{ margin: '0 0 5px 0' }}>{ticket.title}</h4>
-                <p style={{ margin: '0 0 5px 0', fontSize: '14px', color: '#555' }}>{ticket.description}</p>
-                
-                {user?.role === 'ADMIN' && ticket.user && (
-                  <p style={{ margin: 0, fontSize: '12px', color: '#888' }}>Автор: {ticket.user.email}</p>
-                )}
-              </div>
-              
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '10px' }}>
-                <span style={{ 
-                  padding: '4px 8px', borderRadius: '4px', fontSize: '12px', fontWeight: 'bold',
-                  backgroundColor: ticket.status === 'NEW' ? '#ffeeba' : ticket.status === 'IN_PROGRESS' ? '#b8daff' : '#c3e6cb',
-                  color: ticket.status === 'NEW' ? '#856404' : ticket.status === 'IN_PROGRESS' ? '#004085' : '#155724'
-                }}>
-                  {ticket.status}
-                </span>
-
-                {user?.role === 'ADMIN' && (
-                  <div style={{ display: 'flex', gap: '5px' }}>
-                    <select 
-                      value={ticket.status} 
-                      onChange={(e) => handleStatusChange(ticket.id, e.target.value)}
-                      style={{ padding: '4px' }}
-                    >
-                      <option value="NEW">NEW</option>
-                      <option value="IN_PROGRESS">IN_PROGRESS</option>
-                      <option value="CLOSED">CLOSED</option>
-                    </select>
-                    <button onClick={() => handleDelete(ticket.id)} style={{ backgroundColor: '#dc3545', color: 'white', border: 'none', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer' }}>Удалить</button>
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
+      
+      {isLoading ? (
+        <p>Загрузка заявок...</p>
+      ) : loadError ? (
+        <div className="error-msg">
+          Ошибка загрузки данных. <button onClick={fetchTickets} style={{ textDecoration: 'underline', border: 'none', background: 'none', cursor: 'pointer', color: '#721c24', fontWeight: 'bold' }}>Повторить</button>
         </div>
+      ) : tickets.length === 0 ? (
+        <p>Заявок пока нет.</p>
+      ) : (
+        tickets.map((ticket) => (
+          <div key={ticket.id} className="ticket-card">
+            {editingTicket?.id === ticket.id ? (
+              <form onSubmit={handleUpdateTicket}>
+                <div className="form-group">
+                  <input type="text" className="form-control" value={editingTicket.title} onChange={(e) => setEditingTicket({...editingTicket, title: e.target.value})} required />
+                </div>
+                <div className="form-group">
+                  <textarea className="form-control" value={editingTicket.description} onChange={(e) => setEditingTicket({...editingTicket, description: e.target.value})} rows="3" required />
+                </div>
+                <button type="submit" className="btn btn-sm">Сохранить</button>
+                <button onClick={() => setEditingTicket(null)} className="btn btn-sm" style={{ marginLeft: '10px', backgroundColor: '#6c757d' }}>Отмена</button>
+              </form>
+            ) : (
+              <>
+                <h4>{ticket.title}</h4>
+                <p className="ticket-desc">{ticket.description}</p>
+                <div className="ticket-meta">
+                  <span className={`status-badge status-${ticket.status}`}>
+                    {statusTranslations[ticket.status] || ticket.status}
+                  </span>
+                  
+                  {user?.role === 'ADMIN' && ticket.user && (
+                    <span>Автор: {ticket.user.fullName}</span>
+                  )}
+
+                  {ticket.userId === user?.id && ticket.status === 'NEW' && (
+                    <button onClick={() => setEditingTicket(ticket)} className="btn btn-sm" style={{ padding: '4px 10px', fontSize: '12px' }}>Редактировать</button>
+                  )}
+
+                  {user?.role === 'ADMIN' && (
+                    <div style={{ marginLeft: 'auto', display: 'flex', gap: '10px', alignItems: 'center' }}>
+                      <select 
+                        value={ticket.status} 
+                        onChange={(e) => handleStatusChange(ticket.id, e.target.value)}
+                        style={{ padding: '4px 8px', borderRadius: '4px', border: '1px solid #ccc' }}
+                      >
+                        <option value="NEW">Новая</option>
+                        <option value="IN_PROGRESS">В работе</option>
+                        <option value="CLOSED">Закрыта</option>
+                      </select>
+                      <button onClick={() => handleDelete(ticket.id, ticket.title)} className="btn btn-sm btn-danger" style={{ padding: '4px 10px', fontSize: '12px' }}>Удалить</button>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        ))
       )}
     </div>
   );
