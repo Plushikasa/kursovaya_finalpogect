@@ -24,21 +24,56 @@ export default function Register() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [error, setError] = useState('');
+  
+  // Состояние для ошибок конкретных полей
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [globalError, setGlobalError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [toast, setToast] = useState(null);
   const navigate = useNavigate();
 
-  const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
+  const handleChange = (e) => {
+    setFormData({ ...formData, [e.target.name]: e.target.value });
+    // Очищаем ошибку поля при вводе
+    if (fieldErrors[e.target.name]) {
+      setFieldErrors({ ...fieldErrors, [e.target.name]: '' });
+    }
+  };
+
+  const validate = () => {
+    const errors = {};
+    if (!formData.fullName.trim()) errors.fullName = 'Введите ФИО';
+    if (!formData.phone.trim()) errors.phone = 'Введите телефон';
+    if (!formData.email.trim()) {
+      errors.email = 'Введите email';
+    } else if (/[а-яА-ЯёЁ]/.test(formData.email)) {
+      errors.email = 'Email должен быть на латинице';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
+      errors.email = 'Введите корректный email';
+    }
+
+    const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
+    if (!formData.password) {
+      errors.password = 'Введите пароль';
+    } else if (!passwordRegex.test(formData.password)) {
+      errors.password = 'Пароль должен содержать 8+ символов, заглавные, строчные, цифры и спецсимвол';
+    }
+
+    if (!confirmPassword) {
+      errors.confirmPassword = 'Повторите пароль';
+    } else if (formData.password !== confirmPassword) {
+      errors.confirmPassword = 'Пароли не совпадают';
+    }
+
+    setFieldErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
 
   const handleRegister = async (e) => {
     e.preventDefault();
-    setError('');
+    setGlobalError('');
 
-    if (formData.password !== confirmPassword) {
-      setError('Пароли не совпадают');
-      return;
-    }
+    if (!validate()) return;
 
     setIsLoading(true);
     try {
@@ -49,7 +84,7 @@ export default function Register() {
       setToast({ message: 'Добро пожаловать!', type: 'success' });
       setTimeout(() => navigate('/dashboard'), 1000);
     } catch (err) {
-      setError(err.response?.data?.message || 'Ошибка регистрации');
+      setGlobalError(err.response?.data?.message || 'Ошибка сервера');
     } finally {
       setIsLoading(false);
     }
@@ -61,20 +96,28 @@ export default function Register() {
       
       <div className="auth-card">
         <h2>Регистрация</h2>
-        {error && <div className="error-msg">{error}</div>}
         
-        <form onSubmit={handleRegister}>
+        {globalError && <div className="error-msg">{globalError}</div>}
+        
+        {/* noValidate отключает встроенные браузерные подсказки */}
+        <form onSubmit={handleRegister} noValidate>
+          
           <div className="form-group">
             <label>ФИО</label>
-            <input type="text" name="fullName" className="form-control" onChange={handleChange} required />
+            <input type="text" name="fullName" className={`form-control ${fieldErrors.fullName ? 'invalid' : ''}`} onChange={handleChange} />
+            {fieldErrors.fullName && <span className="field-error">{fieldErrors.fullName}</span>}
           </div>
+
           <div className="form-group">
             <label>Телефон</label>
-            <input type="tel" name="phone" className="form-control" onChange={handleChange} placeholder="+7 (999) 000-00-00" required />
+            <input type="tel" name="phone" className={`form-control ${fieldErrors.phone ? 'invalid' : ''}`} onChange={handleChange} placeholder="+7 (999) 000-00-00" />
+            {fieldErrors.phone && <span className="field-error">{fieldErrors.phone}</span>}
           </div>
+
           <div className="form-group">
             <label>Email (только латиница)</label>
-            <input type="email" name="email" className="form-control" pattern="[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}" title="Только латинские буквы и цифры" onChange={handleChange} required />
+            <input type="text" name="email" className={`form-control ${fieldErrors.email ? 'invalid' : ''}`} onChange={handleChange} />
+            {fieldErrors.email && <span className="field-error">{fieldErrors.email}</span>}
           </div>
           
           <div className="form-group">
@@ -83,24 +126,19 @@ export default function Register() {
               <input 
                 type={showPassword ? "text" : "password"} 
                 name="password" 
-                className="form-control" 
+                className={`form-control ${fieldErrors.password ? 'invalid' : ''}`} 
                 onChange={handleChange} 
-                required 
-                pattern="(?=.*\d)(?=.*[a-z])(?=.*[A-Z])(?=.*[@$!%*?&]).{8,}" 
-                title="Минимум 8 символов, включая заглавные, строчные, цифры и спецсимвол" 
                 style={{ paddingRight: '40px' }}
               />
-              <button 
-                type="button" 
-                onClick={() => setShowPassword(!showPassword)}
-                style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#666', display: 'flex', alignItems: 'center' }}
-              >
+              <button type="button" onClick={() => setShowPassword(!showPassword)} style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#666', display: 'flex', alignItems: 'center' }}>
                 <EyeIcon isOpen={showPassword} />
               </button>
             </div>
-            <small style={{ fontSize: '11px', color: '#666', display: 'block', marginTop: '5px' }}>
-              Мин. 8 символов, заглавные и строчные буквы (A-z), цифры (0-9), спецсимвол (@$!%*?&)
-            </small>
+            {fieldErrors.password ? (
+              <span className="field-error">{fieldErrors.password}</span>
+            ) : (
+              <small style={{ fontSize: '11px', color: '#666', display: 'block', marginTop: '5px' }}>Мин. 8 символов, A-z, 0-9, любой спецсимвол</small>
+            )}
           </div>
 
           <div className="form-group">
@@ -108,20 +146,16 @@ export default function Register() {
             <div style={{ position: 'relative' }}>
               <input 
                 type={showConfirmPassword ? "text" : "password"} 
-                className="form-control" 
+                className={`form-control ${fieldErrors.confirmPassword ? 'invalid' : ''}`} 
                 value={confirmPassword} 
-                onChange={(e) => setConfirmPassword(e.target.value)} 
-                required 
+                onChange={(e) => { setConfirmPassword(e.target.value); if (fieldErrors.confirmPassword) setFieldErrors({ ...fieldErrors, confirmPassword: '' }); }} 
                 style={{ paddingRight: '40px' }}
               />
-              <button 
-                type="button" 
-                onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#666', display: 'flex', alignItems: 'center' }}
-              >
+              <button type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)} style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#666', display: 'flex', alignItems: 'center' }}>
                 <EyeIcon isOpen={showConfirmPassword} />
               </button>
             </div>
+            {fieldErrors.confirmPassword && <span className="field-error">{fieldErrors.confirmPassword}</span>}
           </div>
 
           <button type="submit" className="btn" disabled={isLoading}>

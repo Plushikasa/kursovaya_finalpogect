@@ -19,7 +19,7 @@ router.post('/register', async (req, res) => {
     return res.status(400).json({ message: 'Email должен содержать только латинские буквы' });
   }
 
-  const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
+  const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
   if (!passwordRegex.test(password)) {
     return res.status(400).json({ message: 'Пароль слишком простой. Нужны: 8+ символов, заглавные, строчные, цифры и спецсимволы.' });
   }

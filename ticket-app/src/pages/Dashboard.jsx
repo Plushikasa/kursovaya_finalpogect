@@ -18,7 +18,10 @@ export default function Dashboard() {
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  
   const [editingTicket, setEditingTicket] = useState(null);
+  const [editError, setEditError] = useState('');
+  const [actionError, setActionError] = useState('');
 
   useEffect(() => {
     if (!localStorage.getItem('token')) {
@@ -54,12 +57,13 @@ export default function Dashboard() {
       setError('');
       fetchTickets();
     } catch (err) {
-      setError('Ошибка при создании заявки');
+      setError(err.response?.data?.message || 'Ошибка при создании заявки');
     }
   };
 
   const handleUpdateTicket = async (e) => {
     e.preventDefault();
+    setEditError('');
     try {
       await api.put(`/tickets/${editingTicket.id}`, { 
         title: editingTicket.title, 
@@ -68,26 +72,28 @@ export default function Dashboard() {
       setEditingTicket(null);
       fetchTickets();
     } catch (err) {
-      alert(err.response?.data?.message || 'Ошибка обновления');
+      setEditError(err.response?.data?.message || 'Ошибка обновления');
     }
   };
 
   const handleStatusChange = async (id, newStatus) => {
+    setActionError('');
     try {
       await api.patch(`/tickets/${id}/status`, { status: newStatus });
       fetchTickets();
     } catch (err) {
-      alert('Ошибка смены статуса');
+      setActionError(err.response?.data?.message || 'Ошибка смены статуса');
     }
   };
 
   const handleDelete = async (id, title) => {
     if (!window.confirm(`Удалить заявку "${title}"?`)) return;
+    setActionError('');
     try {
       await api.delete(`/tickets/${id}`);
       fetchTickets();
     } catch (err) {
-      alert('Ошибка удаления');
+      setActionError(err.response?.data?.message || 'Ошибка удаления');
     }
   };
 
@@ -122,6 +128,8 @@ export default function Dashboard() {
 
       <h3>Список заявок</h3>
       
+      {actionError && <div className="error-msg" style={{ marginBottom: '15px' }}>{actionError}</div>}
+
       {isLoading ? (
         <p>Загрузка заявок...</p>
       ) : loadError ? (
@@ -141,8 +149,11 @@ export default function Dashboard() {
                 <div className="form-group">
                   <textarea className="form-control" value={editingTicket.description} onChange={(e) => setEditingTicket({...editingTicket, description: e.target.value})} rows="3" required />
                 </div>
+
+                {editError && <div className="field-error" style={{ marginBottom: '10px' }}>{editError}</div>}
+                
                 <button type="submit" className="btn btn-sm">Сохранить</button>
-                <button onClick={() => setEditingTicket(null)} className="btn btn-sm" style={{ marginLeft: '10px', backgroundColor: '#6c757d' }}>Отмена</button>
+                <button onClick={() => { setEditingTicket(null); setEditError(''); }} className="btn btn-sm" style={{ marginLeft: '10px', backgroundColor: '#6c757d' }}>Отмена</button>
               </form>
             ) : (
               <>
