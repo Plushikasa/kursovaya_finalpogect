@@ -27,4 +27,13 @@ model Ticket {
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  history     StatusHistory[] // <--- ЭТА СТРОКА БЫЛА ПРОПУЩЕНА
+}
+
+model StatusHistory {
+  id        Int      @id @default(autoincrement())
+  ticketId  Int
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  status    String
+  createdAt DateTime @default(now())
 }
